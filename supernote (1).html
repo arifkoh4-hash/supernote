@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>超级笔记</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #222;
+  color: white;
+}
+header {
+  padding: 10px;
+  background: #333;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+select, button {
+  font-size: 16px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: none;
+}
+textarea {
+  width: 100%;
+  height: calc(100vh - 150px);
+  background: #111;
+  color: #eee;
+  font-size: 18px;
+  padding: 10px;
+  border: none;
+  outline: none;
+  resize: none;
+}
+#controls {
+  padding: 10px;
+  background: #333;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#imageList img {
+  max-width: 120px;
+  margin: 5px;
+  border-radius: 6px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <strong>超级笔记</strong>
+  <select id="pageSelect"></select>
+</header>
+
+<div id="controls">
+  <button onclick="addTimestamp()">时间戳</button>
+  <button onclick="addPage()">新增页面</button>
+  <button onclick="startRecording()">录音</button>
+  <input type="file" accept="image/*" id="imagePicker" onchange="saveImage(event)">
+</div>
+
+<textarea id="note" placeholder="开始记录……"></textarea>
+
+<div id="imageList"></div>
+
+<script>
+let pages = JSON.parse(localStorage.getItem("pages")) || ["默认笔记"];
+let currentPage = 0;
+
+const pageSelect = document.getElementById("pageSelect");
+const note = document.getElementById("note");
+const imageList = document.getElementById("imageList");
+
+function loadPages() {
+  pageSelect.innerHTML = "";
+  pages.forEach((p, i) => {
+    const op = document.createElement("option");
+    op.value = i;
+    op.textContent = p;
+    pageSelect.appendChild(op);
+  });
+}
+loadPages();
+
+function loadPageContent() {
+  currentPage = parseInt(pageSelect.value);
+  note.value = localStorage.getItem("note_" + currentPage) || "";
+  loadImages();
+}
+pageSelect.onchange = loadPageContent;
+
+note.addEventListener("input", () => {
+  localStorage.setItem("note_" + currentPage, note.value);
+});
+
+function addTimestamp() {
+  const t = new Date().toLocaleString();
+  note.value += "\n[" + t + "] ";
+  localStorage.setItem("note_" + currentPage, note.value);
+}
+
+function addPage() {
+  const name = prompt("新页面名称：", "新的笔记");
+  if (name) {
+    pages.push(name);
+    localStorage.setItem("pages", JSON.stringify(pages));
+    loadPages();
+    pageSelect.value = pages.length - 1;
+    loadPageContent();
+  }
+}
+
+let mediaRecorder;
+let chunks = [];
+
+function startRecording() {
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.start();
+    alert("开始录音！再按一次停止。");
+
+    mediaRecorder.ondataavailable = e => chunks.push(e.data);
+
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(chunks, { type: "audio/webm" });
+      chunks = [];
+
+      const url = URL.createObjectURL(blob);
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.src = url;
+      imageList.appendChild(audio);
+
+      saveAudio(blob);
+    };
+
+    setTimeout(() => {
+      mediaRecorder.stop();
+      alert("录音已停止！");
+    }, 3000);
+  });
+}
+
+function saveAudio(blob) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let audios = JSON.parse(localStorage.getItem("audio_" + currentPage)) || [];
+    audios.push(reader.result);
+    localStorage.setItem("audio_" + currentPage, JSON.stringify(audios));
+  };
+  reader.readAsDataURL(blob);
+}
+
+function saveImage(e) {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+  reader.onload = function () {
+    let images = JSON.parse(localStorage.getItem("img_" + currentPage)) || [];
+    images.push(reader.result);
+    localStorage.setItem("img_" + currentPage, JSON.stringify(images));
+    loadImages();
+  };
+  reader.readAsDataURL(file);
+}
+
+function loadImages() {
+  imageList.innerHTML = "";
+
+  let imgs = JSON.parse(localStorage.getItem("img_" + currentPage)) || [];
+  imgs.forEach(src => {
+    const img = document.createElement("img");
+    img.src = src;
+    imageList.appendChild(img);
+  });
+
+  let audios = JSON.parse(localStorage.getItem("audio_" + currentPage)) || [];
+  audios.forEach(src => {
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.src = src;
+    imageList.appendChild(audio);
+  });
+}
+loadPageContent();
+</script>
+
+</body>
+</html>
